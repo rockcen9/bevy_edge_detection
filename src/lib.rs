@@ -1,12 +1,12 @@
 use bevy::{
-    asset::{embedded_asset, load_internal_asset},
+    asset::{embedded_asset, load_internal_asset, uuid_handle},
     core_pipeline::{
         core_3d::{
             graph::{Core3d, Node3d},
             DEPTH_TEXTURE_SAMPLING_SUPPORTED,
         },
-        fullscreen_vertex_shader::fullscreen_shader_vertex_state,
         prepass::{DepthPrepass, NormalPrepass, ViewPrepassTextures},
+        FullscreenShader,
     },
     ecs::query::QueryItem,
     prelude::*,
@@ -16,7 +16,7 @@ use bevy::{
         },
         render_asset::RenderAssets,
         render_graph::{
-            NodeRunError, RenderGraphApp, RenderGraphContext, RenderLabel, ViewNode, ViewNodeRunner,
+            NodeRunError, RenderGraphContext, RenderGraphExt, RenderLabel, ViewNode, ViewNodeRunner,
         },
         render_resource::{
             binding_types::{texture_2d, uniform_buffer},
@@ -27,7 +27,7 @@ use bevy::{
         sync_world::RenderEntity,
         texture::GpuImage,
         view::{ExtractedView, ViewTarget, ViewUniform, ViewUniformOffset, ViewUniforms},
-        Extract, Render, RenderApp, RenderSet,
+        Extract, Render, RenderApp, RenderSystems,
     },
 };
 use binding_types::{
@@ -35,7 +35,7 @@ use binding_types::{
 };
 
 pub const EDGE_DETECTION_SHADER_HANDLE: Handle<Shader> =
-    Handle::weak_from_u128(98765432109876543210987654321098765);
+    uuid_handle!("4a6ec2e5-d5d2-4c8e-8f3a-7b9f3e5d4c2a");
 
 /// An edge detection post-processing plugin based on the sobel filter.
 pub struct EdgeDetectionPlugin {
@@ -79,7 +79,7 @@ impl Plugin for EdgeDetectionPlugin {
             )
             .add_systems(
                 Render,
-                prepare_edge_detection_pipelines.in_set(RenderSet::Prepare),
+                prepare_edge_detection_pipelines.in_set(RenderSystems::Prepare),
             )
             .add_render_graph_node::<ViewNodeRunner<EdgeDetectionNode>>(Core3d, EdgeDetectionLabel)
             .add_render_graph_edges(
@@ -106,6 +106,7 @@ pub struct EdgeDetectionPipeline {
     pub noise_sampler: Sampler,
     pub layout_with_msaa: BindGroupLayout,
     pub layout_without_msaa: BindGroupLayout,
+    pub fullscreen_shader: FullscreenShader,
 }
 
 impl EdgeDetectionPipeline {
@@ -121,6 +122,7 @@ impl EdgeDetectionPipeline {
 impl FromWorld for EdgeDetectionPipeline {
     fn from_world(world: &mut World) -> Self {
         let render_device = world.resource::<RenderDevice>();
+        let fullscreen_shader = world.resource::<FullscreenShader>().clone();
 
         let noise_texture = world.load_asset("embedded://bevy_edge_detection/perlin_noise.png");
 
@@ -198,6 +200,7 @@ impl FromWorld for EdgeDetectionPipeline {
             noise_sampler,
             layout_with_msaa,
             layout_without_msaa,
+            fullscreen_shader,
         }
     }
 }
@@ -243,11 +246,11 @@ impl SpecializedRenderPipeline for EdgeDetectionPipeline {
         RenderPipelineDescriptor {
             label: Some("edge_detection: pipeline".into()),
             layout: vec![self.bind_group_layout(key.multisampled).clone()],
-            vertex: fullscreen_shader_vertex_state(),
+            vertex: self.fullscreen_shader.to_vertex_state(),
             fragment: Some(FragmentState {
                 shader: EDGE_DETECTION_SHADER_HANDLE,
                 shader_defs,
-                entry_point: "fragment".into(),
+                entry_point: Some("fragment".into()),
                 targets,
             }),
             primitive: default(),
@@ -301,6 +304,7 @@ impl From<Option<&Projection>> for ProjectionType {
             return match projection {
                 Projection::Perspective(_) => Self::Perspective,
                 Projection::Orthographic(_) => Self::Orthographic,
+                Projection::Custom(_) => Self::None,
             };
         };
 
@@ -621,6 +625,7 @@ impl ViewNode for EdgeDetectionNode {
                 view: post_process.destination,
                 resolve_target: None,
                 ops: Operations::default(),
+                depth_slice: None,
             })],
             depth_stencil_attachment: None,
             timestamp_writes: None,

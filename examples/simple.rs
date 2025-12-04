@@ -1,11 +1,8 @@
 //! This example comes from [3d_shapes](https://github.com/bevyengine/bevy/blob/main/examples/3d/3d_shapes.rs)
 
-use bevy::{
-    core_pipeline::{core_3d::graph::Node3d, smaa::Smaa},
-    prelude::*,
-};
+use bevy::{anti_alias::smaa::Smaa, core_pipeline::core_3d::graph::Node3d, prelude::*};
 use bevy_edge_detection::{EdgeDetection, EdgeDetectionPlugin};
-use bevy_egui::{egui, EguiContexts, EguiPlugin};
+use bevy_egui::{egui, EguiContexts, EguiPlugin, EguiPostUpdateSet, EguiPrimaryContextPass};
 use bevy_panorbit_camera::{PanOrbitCamera, PanOrbitCameraPlugin};
 
 fn main() {
@@ -16,10 +13,13 @@ fn main() {
             // please ensure that the rendering order of [`EdgeDetectionNode`] is set before [`SmaaNode`].
             before: Node3d::Smaa,
         })
-        .add_plugins(EguiPlugin)
+        .add_plugins(EguiPlugin::default())
         .add_plugins(PanOrbitCameraPlugin)
         .add_systems(Startup, setup)
-        .add_systems(Update, edge_detection_ui)
+        .add_systems(
+            EguiPrimaryContextPass,
+            edge_detection_ui.after(EguiPostUpdateSet::EndPass),
+        )
         .run();
 }
 
@@ -66,8 +66,12 @@ fn setup(
     ));
 }
 
-fn edge_detection_ui(mut ctx: EguiContexts, mut edge_detection: Single<&mut EdgeDetection>) {
-    egui::Window::new("Edge Detection Settings").show(ctx.ctx_mut(), |ui| {
+fn edge_detection_ui(mut ctx: EguiContexts, mut edge_detection: Query<&mut EdgeDetection>) {
+    let Ok(mut edge_detection) = edge_detection.single_mut() else {
+        return;
+    };
+    let Ok(ctx) = ctx.ctx_mut() else { return };
+    egui::Window::new("Edge Detection Settings").show(ctx, |ui| {
         ui.vertical(|ui| {
             ui.horizontal(|ui| {
                 ui.add(egui::Checkbox::new(

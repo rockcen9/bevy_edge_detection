@@ -3,17 +3,16 @@
 use std::f32::consts::PI;
 
 use bevy::{
+    anti_alias::smaa::Smaa,
+    asset::RenderAssetUsages,
     color::palettes::basic::SILVER,
-    core_pipeline::{core_3d::graph::Node3d, smaa::Smaa},
+    core_pipeline::core_3d::graph::Node3d,
     input::common_conditions::input_toggle_active,
     prelude::*,
-    render::{
-        render_asset::RenderAssetUsages,
-        render_resource::{Extent3d, TextureDimension, TextureFormat},
-    },
+    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 use bevy_edge_detection::{EdgeDetection, EdgeDetectionPlugin};
-use bevy_egui::{egui, EguiContexts, EguiPlugin};
+use bevy_egui::{egui, EguiContexts, EguiPlugin, EguiPrimaryContextPass};
 use bevy_panorbit_camera::{PanOrbitCamera, PanOrbitCameraPlugin};
 
 fn main() {
@@ -24,11 +23,11 @@ fn main() {
             // please ensure that the rendering order of [`EdgeDetectionNode`] is set before [`SmaaNode`].
             before: Node3d::Smaa,
         })
-        .add_plugins(EguiPlugin)
+        .add_plugins(EguiPlugin::default())
         .add_plugins(PanOrbitCameraPlugin)
         .add_systems(Startup, (setup, spawn_text))
         .add_systems(
-            Update,
+            EguiPrimaryContextPass,
             (
                 rotate.run_if(input_toggle_active(false, KeyCode::Space)),
                 edge_detection_ui,
@@ -192,8 +191,12 @@ fn uv_debug_texture() -> Image {
     )
 }
 
-fn edge_detection_ui(mut ctx: EguiContexts, mut edge_detection: Single<&mut EdgeDetection>) {
-    egui::Window::new("Edge Detection Settings").show(ctx.ctx_mut(), |ui| {
+fn edge_detection_ui(mut ctx: EguiContexts, mut edge_detection: Query<&mut EdgeDetection>) {
+    let Ok(mut edge_detection) = edge_detection.single_mut() else {
+        return;
+    };
+    let Ok(ctx) = ctx.ctx_mut() else { return };
+    egui::Window::new("Edge Detection Settings").show(ctx, |ui| {
         ui.vertical(|ui| {
             ui.horizontal(|ui| {
                 ui.add(egui::Checkbox::new(

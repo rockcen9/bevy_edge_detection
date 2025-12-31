@@ -94,7 +94,8 @@ fn prepass_depth(uv: vec2f) -> f32 {
     let pixel_coord = vec2i(uv * texture_size);
     let depth = textureLoad(depth_prepass_texture, pixel_coord, sample_index_i);
 #else
-    let depth = textureSample(depth_prepass_texture, texture_sampler, uv);
+    let pixel_coord = vec2i(uv * texture_size);
+    let depth = textureLoad(depth_prepass_texture, pixel_coord, 0);
 #endif
     return depth;
 }

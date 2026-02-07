@@ -104,13 +104,13 @@ pub struct EdgeDetectionPipeline {
     pub noise_texture: Handle<Image>,
     pub linear_sampler: Sampler,
     pub noise_sampler: Sampler,
-    pub layout_with_msaa: BindGroupLayout,
-    pub layout_without_msaa: BindGroupLayout,
+    pub layout_with_msaa: BindGroupLayoutDescriptor,
+    pub layout_without_msaa: BindGroupLayoutDescriptor,
     pub fullscreen_shader: FullscreenShader,
 }
 
 impl EdgeDetectionPipeline {
-    pub fn bind_group_layout(&self, multisampled: bool) -> &BindGroupLayout {
+    pub fn bind_group_layout(&self, multisampled: bool) -> &BindGroupLayoutDescriptor {
         if multisampled {
             &self.layout_with_msaa
         } else {
@@ -126,7 +126,7 @@ impl FromWorld for EdgeDetectionPipeline {
 
         let noise_texture = world.load_asset("embedded://bevy_edge_detection/perlin_noise.png");
 
-        let layout_with_msaa = render_device.create_bind_group_layout(
+        let layout_with_msaa = BindGroupLayoutDescriptor::new(
             "edge_detection: bind_group_layout with msaa",
             &BindGroupLayoutEntries::sequential(
                 // The layout entries will only be visible in the fragment stage
@@ -152,7 +152,7 @@ impl FromWorld for EdgeDetectionPipeline {
             ),
         );
 
-        let layout_without_msaa = render_device.create_bind_group_layout(
+        let layout_without_msaa = BindGroupLayoutDescriptor::new(
             "edge_detection: bind_group_layout without msaa",
             &BindGroupLayoutEntries::sequential(
                 // The layout entries will only be visible in the fragment stage
@@ -544,9 +544,9 @@ impl ViewNode for EdgeDetectionNode {
         world: &World,
     ) -> Result<(), NodeRunError> {
         let edge_detection_pipeline = world.resource::<EdgeDetectionPipeline>();
+        let pipeline_cache = world.resource::<PipelineCache>();
 
-        let Some(pipeline) = world
-            .resource::<PipelineCache>()
+        let Some(pipeline) = pipeline_cache
             .get_render_pipeline(edge_detection_pipeline_id.0)
         else {
             return Ok(());
@@ -595,9 +595,11 @@ impl ViewNode for EdgeDetectionNode {
         // The only way to have the correct source/destination for the bind_group
         // is to make sure you get it during the node execution.
         let multisampled = *msaa != Msaa::Off;
+        let bind_group_layout = pipeline_cache
+            .get_bind_group_layout(edge_detection_pipeline.bind_group_layout(multisampled));
         let bind_group = render_context.render_device().create_bind_group(
             "edge_detection_bind_group",
-            edge_detection_pipeline.bind_group_layout(multisampled),
+            &bind_group_layout,
             // It's important for this to match the BindGroupLayout defined in the PostProcessPipeline
             &BindGroupEntries::sequential((
                 // Make sure to use the source view
